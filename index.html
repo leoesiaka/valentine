@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Be My Valentine — Tiny Persistent Asks</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-a:#08121b; --bg-b:#0f2742;
+    --card:#071025;
+    --accent1:#ff6b98; --accent2:#ff3b6a;
+    --muted:#9fb0bd;
+    --radius:18px;
+    --btn-h:52px;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial;background:linear-gradient(180deg,var(--bg-a),var(--bg-b));color:#fff;display:flex;align-items:center;justify-content:center;padding:18px;overflow:hidden}
+  /* animated soft background */
+  .bg{
+    position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(600px 340px at 12% 12%, rgba(255,107,152,0.06), transparent),
+      radial-gradient(520px 280px at 90% 82%, rgba(255,59,106,0.04), transparent);
+    mix-blend-mode:screen;
+  }
+  /* heart bubbles */
+  .bubbles{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1}
+  .bubble{position:absolute;border-radius:50%;opacity:0.12;filter:blur(6px);animation:rise linear infinite}
+  @keyframes rise{0%{transform:translateY(0) scale(.8);opacity:0}10%{opacity:0.9}100%{transform:translateY(-120vh) scale(1.1);opacity:0}}
+  /* card */
+  .card{position:relative;z-index:10;width:100%;max-width:480px;border-radius:var(--radius);padding:14px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 18px 60px rgba(2,6,23,0.6);overflow:hidden}
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .title{font-weight:800;font-size:18px}
+  .meta{font-size:12px;color:var(--muted)}
+  main{min-height:420px}
+  .stage{display:flex;flex-direction:column;gap:10px;align-items:center;padding:6px}
+  .media{width:100%;height:220px;border-radius:12px;overflow:hidden;background:#000;border:1px solid rgba(255,255,255,0.02)}
+  iframe{width:100%;height:100%;border:0;display:block}
+  .question{font-size:18px;text-align:center;font-weight:800}
+  .hint{font-size:13px;color:var(--muted);text-align:center}
+  .choices{display:flex;gap:10px;margin-top:10px;justify-content:center;width:100%}
+  button{min-width:140px;height:var(--btn-h);border-radius:12px;border:0;font-weight:800;font-size:15px;cursor:pointer;padding:0 12px}
+  .btn-yes{background:linear-gradient(135deg,var(--accent1),var(--accent2));color:#fff;box-shadow:0 12px 30px rgba(255,80,120,0.12)}
+  .btn-no{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.04)}
+  .tiny{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+
+  /* inbox icon */
+  .inbox {
+    position:fixed;
+    right:18px;
+    bottom:18px;
+    z-index:30;
+    width:64px;height:64px;border-radius:14px;
+    background:linear-gradient(180deg,#fff0f6,#ffe6f2);
+    display:flex;align-items:center;justify-content:center;color:#ff2b6a;box-shadow:0 10px 30px rgba(2,6,23,0.35);
+    transform:translateY(20px) scale(.96);opacity:0;pointer-events:auto;
+    transition:all 320ms ease;
+  }
+  .inbox.show{opacity:1;transform:translateY(0) scale(1)}
+  .inbox svg{width:36px;height:36px;filter:drop-shadow(0 6px 16px rgba(255,59,106,0.12))}
+
+  /* letter modal */
+  .modal-backdrop{position:fixed;inset:0;background:linear-gradient(rgba(2,6,23,0.6),rgba(2,6,23,0.6));z-index:80;display:flex;align-items:center;justify-content:center;padding:18px}
+  .letter{
+    width:100%;max-width:520px;background:linear-gradient(180deg,#fff,#fff8fb);color:#231b24;border-radius:14px;padding:18px;box-shadow:0 30px 80px rgba(2,6,23,0.6);position:relative;
+    border: 1px solid rgba(255,92,138,0.08);
+    /* make the letter scrollable when content is long */
+    max-height:80vh;
+    overflow:auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .letter h2{margin:0;font-size:20px;color:#ff2b6a}
+  .letter p{margin-top:10px;color:#4a3a41;line-height:1.4;white-space:pre-wrap}
+  .close-btn{position:absolute;right:12px;top:12px;background:transparent;border:0;font-weight:800;color:#a33b60;cursor:pointer;font-size:20px;padding:6px}
+  .action-row{display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  .copy-btn{background:linear-gradient(135deg,#ffe7f1,#ffdbe6);border-radius:10px;padding:8px 12px;border:0;font-weight:700;color:#a33b60;cursor:pointer}
+  .download-btn{background:linear-gradient(135deg,#ffdbe6,#fff0f6);border-radius:10px;padding:8px 12px;border:0;font-weight:700;color:#a33b60;cursor:pointer}
+  .input-row{display:flex;gap:8px;align-items:center;margin-top:12px}
+  .input-row input{flex:1;padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);font-weight:600}
+  .preview-sign{margin-top:10px;font-weight:800;color:#7a314a}
+
+  /* small music control button (shown if autoplay blocked) */
+  .music-btn {
+    position:fixed;
+    left:18px;
+    bottom:18px;
+    z-index:40;
+    width:56px;height:56px;border-radius:12px;
+    background:linear-gradient(180deg,#fff0f6,#ffe6f2);
+    display:flex;align-items:center;justify-content:center;color:#ff2b6a;box-shadow:0 10px 30px rgba(2,6,23,0.35);
+    cursor:pointer;
+  }
+  .music-btn svg{width:26px;height:26px;filter:drop-shadow(0 6px 16px rgba(255,59,106,0.12))}
+
+  /* confetti canvas */
+  #confetti{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:20}
+
+  /* responsive */
+  @media (max-width:420px){ .media{height:160px} button{min-width:110px} .question{font-size:16px} .inbox{right:12px;bottom:12px} .letter{padding:12px} .music-btn{left:12px;bottom:12px} }
+</style>
+</head>
+<body>
+  <div class="bg"></div>
+  <div class="bubbles" id="bubbles"></div>
+
+  <div class="card" id="card">
+    <canvas id="confetti"></canvas>
+
+    <header>
+      <div>
+        <div class="title">A Chain of Tiny Truths</div>
+        <div class="meta">Seven small asks — two choices each</div>
+      </div>
+      <div class="meta">Feb 14 · Be kind & playful 💌</div>
+    </header>
+
+    <main id="main"></main>
+  </div>
+
+  <!-- inbox icon appears after acceptance -->
+  <button id="inbox" class="inbox" aria-label="Open love letter" title="Open love letter">
+    <!-- simple envelope SVG -->
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M3 7.2C3 6.08 3.9 5.2 5 5.2h14c1.1 0 2 .88 2 2v9.6c0 1.12-.9 2.2-2 2.2H5c-1.1 0-2-1.08-2-2.2V7.2z" fill="#ff2b6a" opacity="0.08"/>
+      <path d="M21 7.2l-9 6-9-6" stroke="#ff2b6a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="3" y="5.2" width="18" height="14" rx="2" stroke="#ff2b6a" stroke-width="1.2" fill="none"/>
+    </svg>
+  </button>
+
+  <!-- letter modal (hidden) -->
+  <div id="modalRoot" style="display:none"></div>
+
+  <!-- background audio (replace src with your song) -->
+  <audio id="bgAudio" src="The Weeknd - Stargirl Interlude (Audio) ft. Lana Del Rey [TkxVOa6u59M].mp3" loop crossorigin="anonymous"></audio>
+
+<script>
+/* ---------- Questions setup (7) ---------- */
+const QUESTIONS = [
+  { text:"Will you be my Valentine?", hint:"Just me asking with a hopeful heart.", yes:"Yes — I would love that", no:"No — Alvin" },
+  { text:"Dinner at my place this weekend?", hint:"I’ll cook something warm.", yes:"Yesss — I want you", no:"No — leave me alone" },
+  { text:"How about an indoor picnic with fairy lights?", hint:"Blanket, snacks, and your favorite playlist.", yes:"Yes — that sounds perfect", no:"No — not into it" },
+  { text:"Can I plan a cozy movie & blanket night?", hint:"You pick the films, I’ll handle snacks.", yes:"Absolutely — yes!", no:"No — maybe later" },
+  { text:"Would you let me plan a surprise at-home date?", hint:"I’ll make it thoughtful and simple.", yes:"Yes — I’m curious", no:"No — I need space" },
+  { text:"May I organize an at-home spa/pamper night for us?", hint:"Quiet, relaxing, no pressure.", yes:"Yes — that sounds dreamy", no:"No — not today" },
+  { text:"This is my last sweet ask: picnic + movie night?", hint:"Pick either yes — both are love.", yesA:"Yes — picnic & movie, please", yesB:"Yes — forever & always", final:true }
+];
+
+const main = document.getElementById('main');
+const inboxBtn = document.getElementById('inbox');
+const modalRoot = document.getElementById('modalRoot');
+let current = 0;
+let accepted = false;
+
+/* helper to render a question with two buttons */
+function renderQuestion(i){
+  const q = QUESTIONS[i];
+  if(q.final){
+    main.innerHTML = `
+      <section class="stage">
+        <div class="media"><iframe id="vid-${i}" src="${yt('u3e09NcsSvg')}" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
+        <div class="question">${q.text}</div>
+        <div class="hint">${q.hint}</div>
+        <div class="choices">
+          <button class="btn-yes" id="yesA">${q.yesA}</button>
+          <button class="btn-yes" id="yesB">${q.yesB}</button>
+        </div>
+        <div class="tiny">Question ${i+1} of ${QUESTIONS.length}</div>
+      </section>`;
+    document.getElementById('yesA').addEventListener('click', ()=> accept(i,'picnic'));
+    document.getElementById('yesB').addEventListener('click', ()=> accept(i,'forever'));
+  } else {
+    main.innerHTML = `
+      <section class="stage">
+        <div class="media"><iframe id="vid-${i}" src="${yt('PJrpdZ_Nz9g')}" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
+        <div class="question">${q.text}</div>
+        <div class="hint">${q.hint}</div>
+        <div class="choices">
+          <button class="btn-yes" id="yesBtn">${q.yes}</button>
+          <button class="btn-no" id="noBtn">${q.no}</button>
+        </div>
+        <div class="tiny">Question ${i+1} of ${QUESTIONS.length}</div>
+      </section>`;
+    document.getElementById('yesBtn').addEventListener('click', ()=> accept(i,'yes'));
+    document.getElementById('noBtn').addEventListener('click', ()=> reject(i));
+  }
+}
+
+/* youtube helper (clean URL) */
+function yt(id, autoplay=false){
+  if(!id) return '';
+  return `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1${autoplay ? '&autoplay=1&mute=1' : ''}`;
+}
+
+/* acceptance path */
+function accept(i, tag){
+  accepted = true;
+  showPromise(i, tag);
+  // show inbox icon
+  setTimeout(()=> inboxBtn.classList.add('show'), 400);
+  // confetti after a short delay
+  setTimeout(startConfetti, 520);
+}
+
+/* rejection path: go to next question */
+function reject(i){
+  const f = document.getElementById(`vid-${i}`);
+  if(f) f.src = yt('YI3yJYRP4Ko', true);
+  current = i + 1;
+  if(current < QUESTIONS.length){
+    setTimeout(()=> { renderQuestion(current); const nf = document.getElementById(`vid-${current}`); if(nf) nf.src = yt('PJrpdZ_Nz9g', true); }, 420);
+  } else {
+    renderQuestion(QUESTIONS.length-1);
+  }
+}
+
+/* promise screen after accept */
+function showPromise(i, tag){
+  main.innerHTML = `
+    <section class="stage">
+      <div class="media"><iframe id="promiseVid" src="${yt('u3e09NcsSvg', true)}" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
+      <div class="question">You said YES! 💖</div>
+      <div class="hint">Promise: indoor picnic, cozy movie nights, and I'll always treat you kindly.</div>
+      <div class="choices">
+        <button class="btn-yes" id="pYesA">Yes — can't wait!</button>
+        <button class="btn-yes" id="pYesB">Yes — let's make memories</button>
+      </div>
+      <div class="tiny">Tap either to open a little surprise — your love letter will appear in the inbox icon.</div>
+    </section>
+  `;
+  document.getElementById('pYesA').addEventListener('click', finalCelebrate);
+  document.getElementById('pYesB').addEventListener('click', finalCelebrate);
+}
+
+/* final celebrate screen (also keeps inbox icon) */
+function finalCelebrate(){
+  main.innerHTML = `
+    <section class="stage">
+      <div class="media"><iframe id="finalVid" src="${yt('VGtawDrpOU4', true)}" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
+      <div class="question">SHE SAID YES! 🎉</div>
+      <div class="hint">Tap the little envelope to read my letter (or screenshot to keep it).</div>
+      <div class="choices">
+        <button class="btn-no" id="restart">Play again (cute)</button>
+        <button class="btn-yes" id="share">Share the joy</button>
+      </div>
+    </section>
+  `;
+  document.getElementById('restart').addEventListener('click', ()=> location.reload());
+  document.getElementById('share').addEventListener('click', ()=> {
+    if(navigator.share){ navigator.share({title:'She said YES!', text:'She said YES to being my Valentine! 💖', url:location.href}).catch(()=>{}); }
+    else alert('Take a screenshot to share the moment ❤️');
+  });
+  // keep inbox visible
+  inboxBtn.classList.add('show');
+  startConfetti();
+}
+
+/* ---------- inbox + letter behavior ---------- */
+inboxBtn.addEventListener('click', openLetter);
+
+function openLetter(){
+  // build a modal with the valentine letter content — replaced with user's provided text
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" id="modalBackdrop">
+      <div class="letter" role="dialog" aria-modal="true" aria-label="Valentine letter">
+        <button class="close-btn" id="closeModal" aria-label="Close letter">✕</button>
+        <h2>To my Valentine ❤️</h2>
+        <p id="letterBody">My Love,
+
+From the moment we had our very first call, something in my heart felt different. Hearing your voice that day brought a happiness I can’t fully explain. I didn’t just enjoy the conversation — I felt a connection, a warmth, a sense that you were someone truly special.
+
+Since that first call, I have never felt the same again. You’ve brought a kind of joy into my life that I didn’t even know was possible. Every laugh we share, every quiet moment, every memory we create reminds me how blessed I am to have you.
+
+You make my world brighter just by being in it. Your smile is still my favorite thing, and your love is the greatest gift I’ve ever received. Being your husband is an honor I carry with pride and gratitude every single day.
+
+I promise to always cherish you, to plan cozy nights, surprise you with thoughtful little things, support you in every dream you chase, and love you with patience, kindness, and unwavering devotion. Today, tomorrow, and for the rest of our lives, I want you to feel adored, valued, and deeply loved.
+
+Forever yours,</p>
+        <div class="input-row">
+          <label for="signInput" style="color:#7a314a;font-weight:700;margin-right:8px">Sign as</label>
+          <input id="signInput" type="text" value="Your husband" aria-label="Signature name"/>
+        </div>
+        <div class="preview-sign" id="previewSign">— Your husband</div>
+        <div class="action-row">
+          <button class="copy-btn" id="copyBtn">Copy letter</button>
+          <button class="download-btn" id="downloadBtn">Download .txt</button>
+          <button class="download-btn" id="closeRead">Close</button>
+        </div>
+      </div>
+    </div>
+  `;
+  modalRoot.style.display = 'block';
+  // prevent background scroll
+  document.documentElement.style.overflow = 'hidden';
+  document.body.style.overflow = 'hidden';
+
+  document.getElementById('closeModal').addEventListener('click', closeLetter);
+  document.getElementById('closeRead').addEventListener('click', closeLetter);
+  document.getElementById('copyBtn').addEventListener('click', copyLetter);
+  document.getElementById('downloadBtn').addEventListener('click', downloadLetter);
+  document.getElementById('modalBackdrop').addEventListener('click', (e)=> { if(e.target.id === 'modalBackdrop') closeLetter(); });
+  document.getElementById('signInput').addEventListener('input', (e)=> {
+    const v = e.target.value.trim() || 'Your husband';
+    document.getElementById('previewSign').textContent = `— ${v}`;
+  });
+
+  // close on ESC
+  document.addEventListener('keydown', escCloseHandler);
+}
+
+function escCloseHandler(e){
+  if(e.key === 'Escape') closeLetter();
+}
+
+/* copy letter text to clipboard (updated text) */
+function getSignedLetterText(){
+  const sign = (document.getElementById('signInput')?.value || 'Your husband').trim();
+  const letterText = `My Love,
+
+From the moment we had our very first call, something in my heart felt different. Hearing your voice that day brought a happiness I can’t fully explain. I didn’t just enjoy the conversation — I felt a connection, a warmth, a sense that you were someone truly special.
+
+Since that first call, I have never felt the same again. You’ve brought a kind of joy into my life that I didn’t even know was possible. Every laugh we share, every quiet moment, every memory we create reminds me how blessed I am to have you.
+
+You make my world brighter just by being in it. Your smile is still my favorite thing, and your love is the greatest gift I’ve ever received. Being your husband is an honor I carry with pride and gratitude every single day.
+
+I promise to always cherish you, to plan cozy nights, surprise you with thoughtful little things, support you in every dream you chase, and love you with patience, kindness, and unwavering devotion. Today, tomorrow, and for the rest of our lives, I want you to feel adored, valued, and deeply loved.
+
+Forever yours,
+
+${sign}`;
+  return letterText;
+}
+
+function copyLetter(){
+  const letterText = getSignedLetterText();
+  navigator.clipboard?.writeText(letterText).then(()=> {
+    tinyFlash('Letter copied — paste it anywhere ❤️');
+  }).catch(()=> { tinyFlash('Copy failed — select and copy the text manually.'); });
+}
+
+/* download letter as a .txt file */
+function downloadLetter(){
+  const text = getSignedLetterText();
+  const blob = new Blob([text], {type: 'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'my-love-letter.txt';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  tinyFlash('Downloaded — share it, or tuck it away 💌');
+}
+
+/* close modal */
+function closeLetter(){
+  modalRoot.style.display = 'none';
+  modalRoot.innerHTML = '';
+  // restore scrolling
+  document.documentElement.style.overflow = '';
+  document.body.style.overflow = '';
+  document.removeEventListener('keydown', escCloseHandler);
+}
+
+/* ---------- confetti canvas (simple) ---------- */
+const confCanvas = document.getElementById('confetti');
+const ctx = confCanvas.getContext('2d');
+let pieces = [], running = false;
+
+function resize(){
+  confCanvas.width = confCanvas.clientWidth;
+  confCanvas.height = confCanvas.clientHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function newPiece(){
+  const colors = ['#ff6b98','#ffd166','#ff9fb4','#ffd1f0','#ff3b6a'];
+  return {
+    x: Math.random()*confCanvas.width,
+    y: -Math.random()*confCanvas.height,
+    w: 6 + Math.random()*12,
+    h: 8 + Math.random()*12,
+    color: colors[Math.floor(Math.random()*colors.length)],
+    speed: 2 + Math.random()*6,
+    rot: Math.random()*360,
+    rSpeed: Math.random()*6 - 3
+  };
+}
+function startConfetti(){
+  if(running) return;
+  running = true;
+  pieces = [];
+  for(let i=0;i<80;i++) pieces.push(newPiece());
+  animate();
+  setTimeout(()=> running=false, 5200);
+}
+function animate(){
+  ctx.clearRect(0,0,confCanvas.width,confCanvas.height);
+  for(let p of pieces){
+    p.y += p.speed;
+    p.x += Math.sin(p.y/20) * 1.2;
+    p.rot += p.rSpeed;
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    ctx.rotate(p.rot * Math.PI/180);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+    ctx.restore();
+    if(p.y > confCanvas.height + 30) Object.assign(p, newPiece());
+  }
+  if(running) requestAnimationFrame(animate);
+}
+
+/* lovely floating heart/blur bubbles generator */
+function spawnBubbles(){
+  const container = document.getElementById('bubbles');
+  const sizes = [110,160,220,90,140];
+  for(let i=0;i<10;i++){
+    const el = document.createElement('div');
+    el.className = 'bubble';
+    const s = sizes[Math.floor(Math.random()*sizes.length)];
+    el.style.width = s + 'px';
+    el.style.height = s + 'px';
+    el.style.left = (Math.random()*100) + '%';
+    el.style.top = (100 + Math.random()*20) + '%';
+    el.style.opacity = 0.06 + Math.random()*0.14;
+    el.style.background = 'linear-gradient(180deg, rgba(255,107,152,0.9), rgba(255,59,106,0.9))';
+    el.style.animationDuration = (14 + Math.random()*10) + 's';
+    el.style.animationDelay = (Math.random()*3) + 's';
+    container.appendChild(el);
+    setTimeout(()=> el.remove(), 29000);
+  }
+  setInterval(()=> {
+    const el = document.createElement('div');
+    el.className = 'bubble';
+    const s = 80 + Math.random()*180;
+    el.style.width = s + 'px';
+    el.style.height = s + 'px';
+    el.style.left = (Math.random()*100) + '%';
+    el.style.top = (100 + Math.random()*20) + '%';
+    el.style.opacity = 0.06 + Math.random()*0.14;
+    el.style.background = 'linear-gradient(180deg, rgba(255,107,152,0.9), rgba(255,59,106,0.9))';
+    el.style.animationDuration = (16 + Math.random()*8) + 's';
+    el.style.animationDelay = '0s';
+    container.appendChild(el);
+    setTimeout(()=> el.remove(), 30000);
+  }, 4200);
+}
+
+/* small flash helper */
+function tinyFlash(msg){
+  const el = document.createElement('div');
+  el.textContent = msg;
+  el.style.position='absolute';
+  el.style.left='50%';
+  el.style.top='10px';
+  el.style.transform='translateX(-50%)';
+  el.style.padding='8px 12px';
+  el.style.borderRadius='999px';
+  el.style.background='linear-gradient(90deg, rgba(255,107,152,0.12), rgba(255,59,106,0.06))';
+  el.style.color='#ffdbe6';
+  el.style.fontWeight=800;
+  el.style.zIndex=60;
+  document.getElementById('card').appendChild(el);
+  setTimeout(()=> el.style.opacity='0',1400);
+  setTimeout(()=> el.remove(),2000);
+}
+
+/* -------- start the flow -------- */
+spawnBubbles();
+renderQuestion(0);
+
+/* nice UX: if user taps outside controls, nudge them */
+document.getElementById('main').addEventListener('click', (e)=>{
+  const stage = e.target.closest('.stage');
+  if(stage && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'IFRAME'){
+    tinyFlash("Tap Yes or No — your vote matters 💌");
+  }
+});
+
+/* ---------- Background audio autoplay + fallback control ---------- */
+const bgAudio = document.getElementById('bgAudio');
+bgAudio.volume = 0.6; // default volume
+
+function createMusicButton(){
+  if(document.getElementById('musicBtn')) return;
+  const btn = document.createElement('button');
+  btn.id = 'musicBtn';
+  btn.className = 'music-btn';
+  btn.title = 'Play music';
+  btn.setAttribute('aria-label','Play background music');
+
+  // play icon (will swap to pause depending on state)
+  btn.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" id="musicIcon">
+      <path d="M7 5v14l12-7L7 5z" fill="#ff2b6a"/>
+    </svg>
+  `;
+
+  btn.addEventListener('click', () => {
+    if(bgAudio.paused){
+      bgAudio.play().then(() => {
+        updateMusicIcon(true);
+        btn.title = 'Pause music';
+      }).catch(()=> {
+        tinyFlash('Unable to play audio.');
+      });
+    } else {
+      bgAudio.pause();
+      updateMusicIcon(false);
+      btn.title = 'Play music';
+    }
+  });
+
+  document.body.appendChild(btn);
+}
+
+function updateMusicIcon(playing){
+  const icon = document.getElementById('musicIcon');
+  if(!icon) return;
+  if(playing){
+    icon.innerHTML = `<path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="#ff2b6a"/>`;
+  } else {
+    icon.innerHTML = `<path d="M7 5v14l12-7L7 5z" fill="#ff2b6a"/>`;
+  }
+}
+
+function tryPlayAudio(){
+  // attempt to play; if blocked, show music button to allow user to start
+  bgAudio.play().then(()=> {
+    // autoplay succeeded
+    updateMusicIcon(!bgAudio.paused);
+    // hide music button if it exists
+    const existing = document.getElementById('musicBtn');
+    if(existing) existing.remove();
+  }).catch((err)=> {
+    // autoplay blocked — show play button
+    createMusicButton();
+    tinyFlash('Tap the music button to start the song 🎵');
+  });
+}
+
+// try to autoplay after a short delay to let browser settle
+setTimeout(tryPlayAudio, 400);
+
+/* ensure audio pauses when user leaves page (politeness) */
+window.addEventListener('visibilitychange', () => {
+  if (document.hidden) bgAudio.pause();
+  else {
+    // try to resume but don't crash if blocked
+    bgAudio.play().catch(()=>{});
+  }
+});
+</script>
+</body>
+</html>
